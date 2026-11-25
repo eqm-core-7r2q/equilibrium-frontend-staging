@@ -9,6 +9,11 @@
   const $ = (id) => document.getElementById(id);
   const msg = (text, isError) => { const m = $("msg"); m.textContent = text || ""; m.hidden = !text; m.className = "msg" + (isError ? " err" : ""); };
   const ROOT = /^\/([A-Za-z0-9._-]+\/)?$/.test(CFG.root || "") ? CFG.root : null;   // "/" on a domain of its own, "/repo-name/" under a shared one
+  // A site with no pricing function (staging) sets appOnly: the rate engine page is not offered there, so the site root opens the
+  // app, and sets tierFrom "marketplace": the tenant type is asked of the marketplace function instead of the pricing function.
+  const APP_ONLY = CFG.appOnly === true;
+  // the move keeps the address's fragment: an invite or password-reset link lands on the site root carrying its tokens there
+  if (APP_ONLY && ROOT && location.pathname === ROOT) history.replaceState(null, "", ROOT + "app/" + location.search + location.hash);
   const APP_MODE = !!ROOT && (location.pathname === ROOT + "app" || location.pathname.startsWith(ROOT + "app/"));
   const STAFF_MODE = APP_MODE && (location.pathname === ROOT + "app/admin" || location.pathname.startsWith(ROOT + "app/admin/"));   // storage serves that file to staff only
   // <root>master opens the Master Admin console (item 69), for Equilibrium admins only
@@ -114,9 +119,13 @@
       if (STAFF_MODE) return await mountApp("admin");
       if (MASTER_MODE) return await mountMaster();
       // which tier this user belongs to comes from the pricing API; storage then serves only the common files and that tier's view
-      const sres = await fetch(URL_ + "/functions/v1/pricing/session", { headers: { apikey: KEY, Authorization: "Bearer " + (await getToken()) } });
+      const viaMarketplace = CFG.tierFrom === "marketplace";
+      const sres = viaMarketplace
+        ? await fetch(URL_ + "/functions/v1/marketplace", { method: "POST", headers: { apikey: KEY, "Content-Type": "application/json", Authorization: "Bearer " + (await getToken()) }, body: JSON.stringify({ action: "whoami" }) })
+        : await fetch(URL_ + "/functions/v1/pricing/session", { headers: { apikey: KEY, Authorization: "Bearer " + (await getToken()) } });
       if (!sres.ok) throw Object.assign(new Error("session"), { status: sres.status });
-      const tier = String((await sres.json()).tenant_type || "");
+      const sbody = await sres.json();
+      const tier = String((viaMarketplace ? sbody.result && sbody.result.tenant_type : sbody.tenant_type) || "");
       if (!TIERS.test(tier)) throw Object.assign(new Error("tier"), { status: 403 });
       if (APP_MODE) return await mountApp(tier);
       const manifest = JSON.parse(await storageGet(tier + "/manifest.json"));
