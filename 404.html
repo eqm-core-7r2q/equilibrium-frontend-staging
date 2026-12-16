@@ -21,13 +21,13 @@
   .card { width: 100%; max-width: 400px; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 28px; box-sizing: border-box; display: flex; flex-direction: column; gap: 16px; }
   .brand { display: flex; align-items: center; gap: 10px; font-family: "Space Grotesk", Inter, system-ui, sans-serif; font-weight: 700; font-size: 22px; }
   .brand svg { color: var(--link); }
-  h1 { font-family: "Space Grotesk", Inter, system-ui, sans-serif; font-size: 24px; margin: 0; }
-  label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 600; color: var(--label); letter-spacing: .02em; text-transform: uppercase; }
-  input, select { height: 44px; border: 1px solid var(--field-line); border-radius: 8px; padding: 0 12px; font: inherit; font-size: 16px; text-transform: none; letter-spacing: 0; color: var(--text); background: var(--field); }
-  input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
-  button { height: 48px; border: 0; border-radius: 8px; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; background: var(--accent); color: #fff; }
-  button[disabled] { opacity: .6; cursor: default; }
-  button.link { background: none; color: var(--link); height: 44px; font-weight: 600; text-align: left; padding: 0; }
+  .card h1 { font-family: "Space Grotesk", Inter, system-ui, sans-serif; font-size: 24px; margin: 0; }
+  .card label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 600; color: var(--label); letter-spacing: .02em; text-transform: uppercase; }
+  .card input, .card select { height: 44px; border: 1px solid var(--field-line); border-radius: 8px; padding: 0 12px; font: inherit; font-size: 16px; text-transform: none; letter-spacing: 0; color: var(--text); background: var(--field); }
+  .card input:focus-visible, .card select:focus-visible, .card button:focus-visible, .card a:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+  .card button { height: 48px; border: 0; border-radius: 8px; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; background: var(--accent); color: #fff; }
+  .card button[disabled] { opacity: .6; cursor: default; }
+  .card button.link { background: none; color: var(--link); height: 44px; font-weight: 600; text-align: left; padding: 0; }
   .msg { font-size: 14px; line-height: 1.45; color: var(--label); margin: 0; }
   .msg.err { color: var(--err); }
   .fine { font-size: 12px; color: var(--fine); line-height: 1.5; margin: 0; border-top: 1px solid var(--line); padding-top: 14px; }
