@@ -35,6 +35,14 @@
   .theme select { height: 36px; font-size: 14px; }
   [hidden] { display: none !important; }
 </style>
+<style>
+  /* The four doors: shown at the site root to a visitor who is not signed in (signin.js sets .home). They name a side and nothing else. */
+  .hm { display: none; }
+  .home .hm.doors { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .doors button { height: auto; min-height: 56px; padding: 8px 10px; background: var(--field, #fff); color: var(--text, #10171F); border: 1px solid var(--field-line, #C7D0DA); border-radius: 8px; font: inherit; font-size: 15px; font-weight: 600; line-height: 1.25; cursor: pointer; }
+  .doors button[aria-pressed="true"] { border: 2px solid var(--accent, #0F766E); color: var(--link, #0B5F59); }
+  .home .card { max-width: 440px; }
+</style>
 </head>
 <body>
 <div class="gate" id="gate">
@@ -44,6 +52,7 @@
       <span>Equilibrium</span>
     </div>
 
+    <div class="hm doors" role="group" aria-label="Choose your side"><button type="button" data-side="carrier" aria-pressed="false">Carriers</button><button type="button" data-side="wholesale" aria-pressed="false">Brokers and dealers</button><button type="button" data-side="customer" aria-pressed="false">Customers</button><button type="button" data-side="driver" aria-pressed="false">Drivers</button></div>
     <form id="signin" novalidate>
       <div style="display:flex;flex-direction:column;gap:16px">
         <h1>Sign in</h1>

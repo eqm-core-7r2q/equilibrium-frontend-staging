@@ -12,6 +12,7 @@
   // A site with no pricing function (staging) sets appOnly: the rate engine page is not offered there, so the site root opens the
   // app, and sets tierFrom "marketplace": the tenant type is asked of the marketplace function instead of the pricing function.
   const APP_ONLY = CFG.appOnly === true;
+  const AT_ROOT = !!ROOT && location.pathname === ROOT && !/access_token=|error_description=/.test(location.hash);   // read before the move below
   // the move keeps the address's fragment: an invite or password-reset link lands on the site root carrying its tokens there
   if (APP_ONLY && ROOT && location.pathname === ROOT) history.replaceState(null, "", ROOT + "app/" + location.search + location.hash);
   const APP_MODE = !!ROOT && (location.pathname === ROOT + "app" || location.pathname.startsWith(ROOT + "app/"));
@@ -180,6 +181,18 @@
     finally { $("setpw-btn").disabled = false; }
   });
 
+  // ---- the four doors (owners' decision 2026-12-16: the public page offers a door per side and says nothing else about the product).
+  // A door only names the side on the form. Every side signs in with the same form; the account decides where it lands.
+  const SIDES = { carrier: "Carrier sign in", wholesale: "Broker and dealer sign in", customer: "Customer sign in", driver: "Driver sign in" };
+  document.addEventListener("click", (e) => {
+    const b = e.target && e.target.closest ? e.target.closest(".doors [data-side]") : null;
+    const title = b && SIDES[b.getAttribute("data-side")];
+    if (!title) return;
+    for (const d of document.querySelectorAll(".doors [data-side]")) d.setAttribute("aria-pressed", d === b ? "true" : "false");
+    const h = $("signin").querySelector("h1"); if (h) h.textContent = title;
+    try { $("email").focus(); } catch { /* the form is in view either way */ }
+  });
+
   // ---- start: an invite or reset link arrives with the session in the URL fragment; otherwise try to resume
   (async () => {
     if (!URL_ || !KEY || /__SUPABASE/.test(URL_)) return msg("This page is not configured yet.", true);
@@ -198,5 +211,7 @@
     }
     if (hash.get("error_description")) msg("That link has expired or was already used. Ask Equilibrium for a new one.", true);
     if (!MASTER_MODE && await refresh().catch(() => false)) { $("signin").hidden = true; await mount(); if ($("app").hidden && !window.EQ_APP_BOOT) $("signin").hidden = false; }
+    // a visitor at the site root who is not signed in is offered the four doors above the form
+    if (AT_ROOT && $("app").hidden && !$("signin").hidden) document.documentElement.classList.add("home");
   })();
 })();
