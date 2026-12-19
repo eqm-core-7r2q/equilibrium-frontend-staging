@@ -102,9 +102,81 @@
   };
   // The admin console: the master door says whether this account holds an admin level; storage then serves the
   // console's files to active admins only. This page keeps the session and hands the console a way to ask for the token.
+  // Item 143: before the console loads, a security key is touched in this sign-in session. The master door refuses every
+  // action without it; this step only asks for the touch. The key's answer goes to the door, which checks it and records it.
+  const master = async (action, args) => {
+    const r = await fetch(URL_ + "/functions/v1/master", { method: "POST", headers: { apikey: KEY, "Content-Type": "application/json", Authorization: "Bearer " + (await getToken()) }, body: JSON.stringify(args ? { action, args } : { action }) });
+    let body = null; try { body = await r.json(); } catch { /* empty */ }
+    if (!r.ok) throw Object.assign(new Error("master"), { status: r.status, code: body && typeof body.error === "string" ? body.error : "", text: body && typeof body.message === "string" ? body.message : "" });
+    return body && body.result;
+  };
+  const b64ToBuf = (s) => { const t = String(s).replace(/-/g, "+").replace(/_/g, "/"); const b = atob(t + "===".slice((t.length + 3) % 4)); const u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u.buffer; };
+  const bufToB64 = (buf) => { const u = new Uint8Array(buf); let b = ""; for (let i = 0; i < u.length; i++) b += String.fromCharCode(u[i]); return btoa(b).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
+  const creds = (list) => (list || []).map((c) => ({ ...c, id: b64ToBuf(c.id) }));
+  const keyCreate = async (o) => {
+    const c = await navigator.credentials.create({ publicKey: { ...o, challenge: b64ToBuf(o.challenge), user: { ...o.user, id: b64ToBuf(o.user.id) }, excludeCredentials: creds(o.excludeCredentials) } });
+    return { id: c.id, rawId: bufToB64(c.rawId), type: c.type, authenticatorAttachment: c.authenticatorAttachment || undefined, clientExtensionResults: {},
+      response: { clientDataJSON: bufToB64(c.response.clientDataJSON), attestationObject: bufToB64(c.response.attestationObject), transports: c.response.getTransports ? c.response.getTransports() : [] } };
+  };
+  const keyGet = async (o) => {
+    const c = await navigator.credentials.get({ publicKey: { ...o, challenge: b64ToBuf(o.challenge), allowCredentials: creds(o.allowCredentials) } });
+    return { id: c.id, rawId: bufToB64(c.rawId), type: c.type, authenticatorAttachment: c.authenticatorAttachment || undefined, clientExtensionResults: {},
+      response: { clientDataJSON: bufToB64(c.response.clientDataJSON), authenticatorData: bufToB64(c.response.authenticatorData), signature: bufToB64(c.response.signature), userHandle: c.response.userHandle ? bufToB64(c.response.userHandle) : undefined } };
+  };
+  // Shows one step and waits for the button. Browsers only open the key prompt from a click, so every touch starts here.
+  // `note` is what went wrong the last time round; it stays on screen until the next press.
+  const keyPrompt = (title, text, { button, askName, skip, note }) => new Promise((resolve) => {
+    $("signin").hidden = true; $("keystep").hidden = false; msg(note || "", !!note);
+    $("key-title").textContent = title; $("key-text").textContent = text; $("key-btn").textContent = button;
+    $("key-name-row").hidden = !askName; $("key-name").value = ""; $("key-skip").hidden = !skip;
+    const done = (v) => { msg(""); $("keystep").onsubmit = null; $("key-skip").onclick = null; resolve(v); };
+    $("keystep").onsubmit = (e) => { e.preventDefault(); done(askName ? $("key-name").value.trim() : true); };
+    $("key-skip").onclick = () => done(null);
+  });
+  const KEY_TIP = "Plug in your YubiKey or hold it to the phone. If a window asks where to save a passkey, choose Security key, not a password manager.";
+  const keyStep = async () => {
+    let st, note = "";
+    // A door without the key requirement does not know this action. Then there is nothing to touch and the console opens as
+    // before. This opens nothing by itself: where the requirement is on, the door refuses every action until a key is touched.
+    try { st = await master("key.status"); } catch (e) { if (e && e.status === 404 && e.code === "unknown_action") return; throw e; }
+    // a step the door cannot start (too many tries, not reachable) ends here with a message, never in a loop of requests
+    const begin = async (action) => { try { return await master(action); } catch (e) { throw Object.assign(new Error("key"), { stop: true, status: e && e.status, text: (e && e.text) || "The key step could not start. Wait a minute and sign in again." }); } };
+    if (st.verified && st.keys.length >= 2) return;
+    if (!window.PublicKeyCredential || !navigator.credentials) throw Object.assign(new Error("key"), { status: 403, text: "This browser cannot use security keys. Open the console in Safari, Chrome or Edge." });
+    while (!st.verified) {
+      try {
+        if (st.keys.length === 0) {
+          if (!st.enrollment_open) throw Object.assign(new Error("key"), { status: 403, text: "This account has no security key yet. Ask the database owner to open key setup for it, then sign in again." });
+          const { options } = await begin("key.register.begin");   // asked before the click: Safari opens the key prompt only straight from a click
+          const name = await keyPrompt("Register your security key", "The admin console only opens with a security key. Name this key, then touch it when it blinks. " + KEY_TIP, { button: "Register this key", askName: true, note }); note = "";
+          if (!name) { note = "Give the key a name, for example My carry key."; continue; }
+          st = await master("key.register.finish", { name, response: await keyCreate(options) });
+        } else {
+          const { options } = await begin("key.assert.begin");
+          await keyPrompt("Touch your security key", KEY_TIP, { button: "Use my security key", note }); note = "";
+          st = await master("key.assert.finish", { response: await keyGet(options) });
+        }
+      } catch (e) {
+        if (e && (e.stop || (e.text && e.status === 403))) throw e;
+        note = e && e.text ? e.text : "The key was not accepted. Try again, and touch the key when it blinks.";
+      }
+    }
+    // a second key before going on, so losing one never locks the account
+    while (st.keys.length < 2) {
+      let options;
+      try { ({ options } = await master("key.register.begin")); } catch (e) { msg(e && e.text ? e.text : "The backup key cannot be added right now.", true); break; }
+      const name = await keyPrompt("Add your backup key", "You have one key on this account. Unplug it, plug in the second one, name it and touch it. Then keep it in the security box.", { button: "Register backup key", askName: true, skip: true, note }); note = "";
+      if (name === null) break;
+      if (!name) { note = "Give the key a name, for example My box key."; continue; }
+      try { st = await master("key.register.finish", { name, response: await keyCreate(options) }); }
+      catch (e) { note = e && e.text ? e.text : "That key was not added. Try again with only the backup key plugged in."; }
+    }
+    $("keystep").hidden = true;
+  };
   const mountMaster = async () => {
     const who = await fetch(URL_ + "/functions/v1/master", { method: "POST", headers: { apikey: KEY, "Content-Type": "application/json", Authorization: "Bearer " + (await getToken()) }, body: JSON.stringify({ action: "whoami" }) });
     if (!who.ok) throw Object.assign(new Error("master"), { status: who.status });
+    await keyStep();
     const [css, code] = await Promise.all([storageGet("staff/master/styles.css"), storageGet("staff/master/entry.js")]);
     const st = document.createElement("style"); st.textContent = css;
     const root = $("app");
@@ -139,6 +211,7 @@
       $("gate").hidden = true; root.hidden = false; msg("");
       window.EQ.start(root);
     } catch (e) {
+      if (MASTER_MODE && e && e.text) { $("keystep").hidden = true; $("signin").hidden = false; msg(e.text, true); return; }
       if (e && e.status === 401) { setSession(null); $("signin").hidden = false; msg("Your session has ended. Sign in again.", true); }
       else if (e && (e.status === 400 || e.status === 403 || e.status === 404)) msg("This account is signed in but has no access to " + WHAT + ". Contact Equilibrium.", true);
       else msg(WHAT.charAt(0).toUpperCase() + WHAT.slice(1) + " could not be loaded. Try again in a minute.", true);

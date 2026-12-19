@@ -73,6 +73,16 @@
       </div>
     </form>
 
+    <form id="keystep" novalidate hidden>
+      <div style="display:flex;flex-direction:column;gap:16px">
+        <h1 id="key-title">Security key</h1>
+        <p class="msg" id="key-text"></p>
+        <label for="key-name" id="key-name-row" hidden>Name this key<input id="key-name" type="text" maxlength="60" autocomplete="off" placeholder="My carry key"></label>
+        <button type="submit" id="key-btn">Use my security key</button>
+        <button type="button" class="link" id="key-skip" hidden>Not now</button>
+      </div>
+    </form>
+
     <p class="msg" id="msg" role="status" aria-live="polite" hidden></p>
     <label class="theme" for="theme">Appearance
       <select id="theme" data-eq-theme-select>
